@@ -2,6 +2,13 @@ from core.fetch.http import fetch_json
 
 BASE = "https://fapi.binance.com"
 
+async def fetch_premium_index_binance(symbol):
+    d = await fetch_json(f"{BASE}/fapi/v1/premiumIndex", {"symbol": symbol})
+    return {
+        "funding_rate": float(d["lastFundingRate"]),
+        "index_price": float(d["indexPrice"]),
+    }
+
 async def fetch_all_binance_symbols():
     d = await fetch_json(f"{BASE}/fapi/v1/exchangeInfo")
     return [
@@ -20,8 +27,8 @@ async def fetch_book_binance(symbol):
     return bid, ask, mid
 
 async def fetch_funding_binance(symbol):
-    d = await fetch_json(f"{BASE}/fapi/v1/premiumIndex", {"symbol": symbol})
-    return float(d["lastFundingRate"])
+    data = await fetch_premium_index_binance(symbol)
+    return data["funding_rate"]
 
 async def fetch_oi_binance(symbol):
     d = await fetch_json(f"{BASE}/fapi/v1/openInterest", {"symbol": symbol})

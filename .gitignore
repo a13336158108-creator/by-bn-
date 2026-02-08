@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+data/snapshot.json
+data/top5.json
+data/volume_cache.json
+data/*.log

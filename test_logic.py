@@ -1,7 +1,11 @@
+import json
+import os
+import tempfile
 import unittest
 
 from core import confirm_state
 from core.spread_direction import calc_sds
+import scanner
 
 
 def make_point(
@@ -152,6 +156,48 @@ class SpreadDirectionTests(unittest.TestCase):
 
         sds, _ = calc_sds(current, prev)
         self.assertGreater(sds, 0)
+
+
+class ScannerUtilsTests(unittest.TestCase):
+    def setUp(self):
+        scanner.STATE.clear()
+        scanner.DIVERGE_STATE.clear()
+        scanner.SDS_STATE.clear()
+
+    def test_calc_book_quality_handles_invalid(self):
+        self.assertEqual(scanner.calc_book_quality(0.0), 0.0)
+        self.assertEqual(scanner.calc_book_quality(-0.1), 0.0)
+
+    def test_calc_book_quality_caps(self):
+        self.assertEqual(scanner.calc_book_quality(1e-8), 6.0)
+        self.assertAlmostEqual(scanner.calc_book_quality(1e-2), 2.0, places=6)
+
+    def test_atomic_write_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "out.json")
+            data = {"a": 1, "b": "x"}
+            scanner.atomic_write_json(path, data)
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            self.assertEqual(loaded, data)
+
+    def test_cleanup_states(self):
+        scanner.STATE["A"] = {}
+        scanner.STATE["B"] = {}
+        scanner.DIVERGE_STATE["A"] = {}
+        scanner.DIVERGE_STATE["C"] = {}
+        scanner.SDS_STATE["A"] = 0.1
+        scanner.SDS_STATE["C"] = 0.2
+        scanner.cleanup_states({"A"})
+        self.assertEqual(set(scanner.STATE.keys()), {"A"})
+        self.assertEqual(set(scanner.DIVERGE_STATE.keys()), {"A"})
+        self.assertEqual(set(scanner.SDS_STATE.keys()), {"A"})
+
+    def test_smooth_sds(self):
+        s1 = scanner.smooth_sds("X", 1.0, alpha=0.2)
+        s2 = scanner.smooth_sds("X", -1.0, alpha=0.2)
+        self.assertAlmostEqual(s1, 1.0, places=6)
+        self.assertAlmostEqual(s2, 0.6, places=6)
 
 
 if __name__ == "__main__":

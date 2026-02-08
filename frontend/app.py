@@ -42,14 +42,20 @@ DISPLAY_COLS = {
     "status": "\u72b6\u6001",
     "bybit_ask": "Bybit \u5356\u4e00",
     "binance_bid": "Binance \u4e70\u4e00",
-    "spread_mid_pct": "\u53ef\u6210\u4ea4\u4ef7\u5dee(%)",
+    "spread_exec_pct": "\u53ef\u6210\u4ea4\u4ef7\u5dee(%)",
+    "spread_mid_pct": "\u4e2d\u4ef7\u4ef7\u5dee(%)",
     "spread_delta_pct": "\u4ef7\u5dee\u53d8\u5316(%)",
     "SDS": "SDS",
+    "SDS_raw": "SDS(\u539f\u59cb)",
     "raw_state": "\u539f\u59cb\u72b6\u6001",
     "confirmed_state": "\u786e\u8ba4\u72b6\u6001",
     "stage_label": "\u9636\u6bb5",
     "rank_score": "\u6392\u540d\u5206\u6570",
     "rank_components": "\u8bc4\u5206\u6784\u6210",
+    "top_displayed": "Top5\u7a33\u5b9a\u663e\u793a",
+    "top_hits": "\u8fde\u7eed\u547d\u4e2d\u6570",
+    "top_misses": "\u8fde\u7eed\u672a\u547d\u4e2d\u6570",
+    "top_hold_remaining": "\u5c55\u793a\u5269\u4f59(\u79d2)",
     "diverged": "\u5df2\u6269\u6563",
     "max_spread_pct": "\u6700\u5927\u4ef7\u5dee(%)",
     "diverge_hint_label": "\u6269\u6563\u52a8\u80fd",
@@ -68,6 +74,15 @@ def load_json(path, default):
             return json.load(f)
     except Exception:
         return default
+
+
+def format_ts(ts_value):
+    if ts_value is None:
+        return "N/A"
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(ts_value)))
+    except Exception:
+        return "N/A"
 
 
 def load_config(path):
@@ -121,30 +136,35 @@ predict_max_pct = st.sidebar.number_input(
     min_value=0.0,
     step=0.1,
 )
+st.sidebar.caption("\u4ef7\u5dee\u2264\u6b64\u503c\u65f6\u8fdb\u5165\u201c\u9884\u6d4b\u533a\u201d\uff08\u5355\u4f4d\uff1a%)")
 diverge_pct = st.sidebar.number_input(
     "\u6269\u6563\u76ee\u6807(%)",
     value=float(config["diverge_pct"]) * 100,
     min_value=0.0,
     step=0.1,
 )
+st.sidebar.caption("\u4ef7\u5dee\u7a33\u5b9a\u8d85\u8fc7\u6b64\u503c\u65f6\u53ef\u8bb0\u4e3a\u201c\u5df2\u6269\u6563\u201d\uff08\u5355\u4f4d\uff1a%))")
 diverge_min_sec = st.sidebar.number_input(
     "\u6269\u6563\u6301\u7eed\u79d2\u6570",
     value=int(config["diverge_min_sec"]),
     min_value=0,
     step=1,
 )
+st.sidebar.caption("\u4ef7\u5dee\u8d85\u8fc7\u6269\u6563\u76ee\u6807\u9700\u8fde\u7eed\u6ee1\u8db3\u7684\u65f6\u95f4\uff08\u5355\u4f4d\uff1a\u79d2\uff09")
 drawdown_pct = st.sidebar.number_input(
     "\u56de\u64a4\u9608\u503c(%)",
     value=float(config["drawdown_pct"]) * 100,
     min_value=0.0,
     step=0.1,
 )
+st.sidebar.caption("\u5df2\u6269\u6563\u540e\uff0c\u4ece\u6700\u5927\u4ef7\u5dee\u56de\u843d\u8d85\u8fc7\u6b64\u6bd4\u4f8b\u65f6\u8ba4\u4e3a\u5f00\u59cb\u5f52\u62e2\uff08\u5355\u4f4d\uff1a%))")
 converge_hold_sec = st.sidebar.number_input(
     "\u5f52\u62e2\u6761\u4ef6\u6301\u7eed\u79d2\u6570",
     value=int(config["converge_hold_sec"]),
     min_value=0,
     step=1,
 )
+st.sidebar.caption("\u5f52\u62e2\u6761\u4ef6\u9700\u6301\u7eed\u6ee1\u8db3\u7684\u65f6\u95f4\uff08\u5355\u4f4d\uff1a\u79d2\uff09")
 
 new_config = {
     "predict_max_pct": predict_max_pct / 100,
@@ -165,17 +185,30 @@ if not rows:
 df = pd.DataFrame(rows)
 top5_data = load_json(TOP5, {})
 df_top5 = pd.DataFrame(top5_data.get("rows", [])) if top5_data else pd.DataFrame()
+last_ts = top5_data.get("ts") if isinstance(top5_data, dict) else None
+if last_ts is None:
+    try:
+        last_ts = DATA.stat().st_mtime
+    except Exception:
+        last_ts = None
+st.caption(f"\u6700\u540e\u66f4\u65b0\u65f6\u95f4: {format_ts(last_ts)}")
 
 for col in [
     "bybit_ask",
     "binance_bid",
+    "spread_exec_pct",
     "spread_mid_pct",
     "spread_delta_pct",
     "SDS",
+    "SDS_raw",
     "rank_score",
     "rank_sds",
     "rank_liq",
     "rank_book",
+    "top_hits",
+    "top_misses",
+    "top_displayed",
+    "top_hold_remaining",
     "max_spread_pct",
     "expand_duration",
     "converge_duration",
@@ -198,13 +231,19 @@ df_top5 = build_rank_components(df_top5)
 for col in [
     "bybit_ask",
     "binance_bid",
+    "spread_exec_pct",
     "spread_mid_pct",
     "spread_delta_pct",
     "SDS",
+    "SDS_raw",
     "rank_score",
     "rank_sds",
     "rank_liq",
     "rank_book",
+    "top_hits",
+    "top_misses",
+    "top_displayed",
+    "top_hold_remaining",
     "max_spread_pct",
     "expand_duration",
     "converge_duration",
@@ -214,13 +253,14 @@ for col in [
 ]:
     df[col] = pd.to_numeric(df[col], errors="coerce")
 if not df_top5.empty:
-    for col in ["bybit_ask", "binance_bid", "spread_pct", "SDS", "rank_score"]:
+    for col in ["bybit_ask", "binance_bid", "spread_pct", "spread_exec_pct", "spread_mid_pct", "SDS", "SDS_raw", "rank_score", "top_hits", "top_misses", "top_hold_remaining"]:
         if col in df_top5.columns:
             df_top5[col] = pd.to_numeric(df_top5[col], errors="coerce")
 
 sort_options = {
     "\u4ef7\u5dee\u53d8\u5316(%)": "spread_delta_pct",
-    "\u53ef\u6210\u4ea4\u4ef7\u5dee(%)": "spread_mid_pct",
+    "\u53ef\u6210\u4ea4\u4ef7\u5dee(%)": "spread_exec_pct",
+    "\u4e2d\u4ef7\u4ef7\u5dee(%)": "spread_mid_pct",
     "SDS": "SDS",
     "\u6392\u540d\u5206\u6570": "rank_score",
 }
@@ -236,18 +276,24 @@ with monitor_tab:
     if not df_top5.empty:
         df_top5_view = df_top5.copy()
         if "spread_pct" in df_top5_view.columns:
-            df_top5_view = df_top5_view.rename(columns={"spread_pct": "spread_mid_pct"})
+            df_top5_view = df_top5_view.rename(columns={"spread_pct": "spread_exec_pct"})
         top5_cols = [
             "rank",
             "symbol",
             "bybit_ask",
             "binance_bid",
+            "spread_exec_pct",
             "spread_mid_pct",
             "SDS",
+            "SDS_raw",
             "raw_state",
             "confirmed_state",
             "rank_score",
             "rank_components",
+            "top_displayed",
+            "top_hits",
+            "top_misses",
+            "top_hold_remaining",
         ]
         st.dataframe(
             df_top5_view.reindex(columns=top5_cols).rename(columns=DISPLAY_COLS),
@@ -264,7 +310,10 @@ with monitor_tab:
     if not df_diverged.empty:
         diverged_cols = [
             "symbol",
+            "spread_exec_pct",
             "spread_mid_pct",
+            "SDS",
+            "SDS_raw",
             "max_spread_pct",
             "raw_state",
             "confirmed_state",
@@ -285,7 +334,10 @@ with monitor_tab:
     if not df_converge.empty:
         converge_cols = [
             "symbol",
+            "spread_exec_pct",
             "spread_mid_pct",
+            "SDS",
+            "SDS_raw",
             "max_spread_pct",
             "confirmed_state",
             "converge_signal_label",
@@ -305,14 +357,20 @@ with monitor_tab:
                 "status",
                 "bybit_ask",
                 "binance_bid",
+                "spread_exec_pct",
                 "spread_mid_pct",
                 "spread_delta_pct",
                 "SDS",
+                "SDS_raw",
                 "raw_state",
                 "confirmed_state",
                 "stage_label",
                 "rank_score",
                 "rank_components",
+                "top_displayed",
+                "top_hits",
+                "top_misses",
+                "top_hold_remaining",
                 "diverged",
                 "max_spread_pct",
                 "diverge_hint_label",
@@ -327,6 +385,35 @@ with monitor_tab:
         use_container_width=True,
         height=520,
     )
+
+    st.subheader("\u5019\u9009\u6c60")
+    df_candidates = df[
+        (df.get("stage") == "PREDICT")
+        & (df.get("SDS") > 0)
+        & ((df.get("raw_state") == "EXPAND") | (df.get("confirmed_state") == "EXPAND_CONFIRMED"))
+    ].copy()
+    if not df_candidates.empty:
+        candidate_cols = [
+            "symbol",
+            "spread_exec_pct",
+            "spread_mid_pct",
+            "SDS",
+            "SDS_raw",
+            "raw_state",
+            "confirmed_state",
+            "rank_score",
+            "rank_components",
+            "top_displayed",
+            "top_hits",
+            "top_misses",
+            "top_hold_remaining",
+        ]
+        st.dataframe(
+            df_candidates.reindex(columns=candidate_cols).rename(columns=DISPLAY_COLS),
+            use_container_width=True,
+        )
+    else:
+        st.write("\u6682\u65e0\u5019\u9009\u5e01\u5bf9\u3002")
 
 with stats_tab:
     st.subheader("\u9636\u6bb5\u7edf\u8ba1")
